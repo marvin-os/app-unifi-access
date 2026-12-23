@@ -1,0 +1,112 @@
+{
+  "name": "unifi-access",
+  "version": "0.1.0",
+  "description": "UniFi Access (Ubiquiti door access control) — doors, door groups and topology, devices (readers, hubs, intercoms), users, user groups, visitors, access policies, schedules, holiday groups, NFC cards, Touch Passes, emergency (lockdown/evacuation) status, webhooks and access-event logs (who came through which door, granted/blocked, by which credential) via the developer API at https://<consoleHost>/api/v1/developer. Reads by default; unlocking a door, setting lock rules, lockdown/evacuation, creating users/visitors, assigning policies or PINs only on an explicit user request (--allow-write; physical-world actions also need --confirm). Auth: Bearer API token from the vaulted unifiaccess-api-token, injected on the wire by mbx-proxy; the console hostname comes from the connection's consoleHost field.",
+  "author": {
+    "type": "global",
+    "id": "marvinos",
+    "name": "MarvinOS"
+  },
+  "publishedAt": "2026-12-23T00:00:00Z",
+  "requires": {
+    "apis": [
+      "{consoleHost}"
+    ],
+    "bins": [
+      "node"
+    ]
+  },
+  "install": [],
+  "setup": {
+    "secrets": [
+      {
+        "name": "unifiaccess-api-token",
+        "description": "UniFi Access developer API token (connection field apiToken) created in the UniFi Access app → Settings → General → Advanced → API Token → Create (scopes chosen at creation; shown once). Injected by mbx-proxy as `Authorization: Bearer <token>` on outbound HTTPS to https://<consoleHost>/api/v1/developer/; the CLI sends Authorization: Bearer proxy-internal and never sees the raw value. One token covers the whole console, so it is normally connected once and shared with the organization.",
+        "required": true,
+        "openclawDummyValue": "proxy-internal"
+      }
+    ],
+    "oauth": []
+  },
+  "routes": [
+    {
+      "group": "UniFi Access developer API v1",
+      "description": "UniFi Access developer API (API v3.3.x on the console, natively https://<console>:12445/api/v1/developer, fronted for MarvinOS by a public hostname). baseUrl carries the console address: {consoleHost} is resolved from the UniFi Access connection's non-secret consoleHost field when the connection is saved. Auth: Bearer API token injected by mbx-proxy. Every response is an envelope {code, msg, data, pagination?}; errors are OFTEN HTTP 200 with a non-SUCCESS code (CODE_AUTH_*, CODE_PARAMS_INVALID, CODE_NOT_EXISTS …) — always check code. Paginated lists take page_num (1-based) + page_size and answer pagination{page_num,page_size,total}; /devices returns an array of arrays (one per location). Access events are POST /system/logs with a JSON body {topic, since, until, actor_id}. unifi-access commands: `doors`, `door`, `door-groups`, `topology`, `devices`, `users`, `user`, `user-policies`, `user-groups`, `visitors`, `visitor`, `access-policies`, `access-policy`, `schedules`, `holiday-groups`, `nfc-cards`, `touch-passes`, `emergency`, `lock-rule`, `webhooks`, `logs`, and the gated writes `unlock`, `lock-rule set`, `emergency set`, `create-user`, `update-user`, `assign-policies`, `create-visitor`, `generate-pin`, `assign-pin`.",
+      "baseUrl": "https://{consoleHost}/api/v1/developer",
+      "auth": {
+        "type": "apiKey",
+        "description": "Bearer API token. Vaulted as unifiaccess-api-token (connection field apiToken); mbx-proxy injects Authorization: Bearer <token> on outbound HTTPS to the connected console hostname. The CLI sends Authorization: Bearer proxy-internal on every call. 401 or a 200 envelope with code CODE_AUTH_* = token wrong, revoked or lacking the scope for that call.",
+        "secretName": "unifiaccess-api-token",
+        "connectionField": "apiToken",
+        "headerName": "Authorization",
+        "template": "Bearer {{secret}}",
+        "resolveOrder": [
+          "user",
+          "organization"
+        ]
+      },
+      "endpoints": [
+        { "method": "GET", "path": "/doors", "description": "All doors: id, name, full_name (location path), floor_id, type, is_bind_hub, door_lock_relay_status (lock|unlock), door_position_status (open|close|null). Not paginated. Cheapest call to prove the connection works (the recipe's test probe)." },
+        { "method": "GET", "path": "/doors/{id}", "description": "One door by id with its current relay (locked/unlocked) and position (open/closed) status." },
+        { "method": "PUT", "path": "/doors/{id}/unlock", "description": "WRITE: remotely unlock a door once (momentary unlock, the door relocks after its configured hold time). Body optional {actor_id, actor_name, extra}. Physical-world action — CLI requires --allow-write AND --confirm." },
+        { "method": "GET", "path": "/doors/{id}/lock_rule", "description": "A door's temporary lock rule: {type (schedule|keep_lock|keep_unlock|custom|lock_early|…), ended_time (unix s), interval (minutes)}." },
+        { "method": "PUT", "path": "/doors/{id}/lock_rule", "description": "WRITE: set a door's temporary lock rule. Body {type: keep_lock|keep_unlock|custom|reset|lock_early|lock_now, interval? (minutes, for custom)}. reset clears the rule. Physical-world action — CLI requires --allow-write AND --confirm." },
+        { "method": "GET", "path": "/doors/settings/emergency", "description": "Site-wide emergency status: {lockdown: boolean, evacuation: boolean} (older consoles answer {status: normal|emergency})." },
+        { "method": "PUT", "path": "/doors/settings/emergency", "description": "WRITE: set emergency status for every door — {lockdown: boolean, evacuation: boolean}. Lockdown keeps every door locked; evacuation keeps every door unlocked. Site-wide physical-world action — CLI requires --allow-write AND --confirm." },
+        { "method": "GET", "path": "/door_groups", "description": "All door groups: id, name, type (access|building), resources[{id, type, name}]. Not paginated." },
+        { "method": "GET", "path": "/door_groups/topology", "description": "Building → floor → door topology: [{id, name, type, resource_topologies[{id, name, type, resources[{id, name, type, is_bind_hub}]}]}]." },
+        { "method": "GET", "path": "/devices", "description": "All Access devices (hubs, readers, Access Reader Pro / G3 Intercom …): data is an ARRAY OF ARRAYS, one inner array per location, each device {id, name, type, alias, …}. The CLI flattens it and adds locationIndex." },
+        { "method": "GET", "path": "/users", "description": "Users, paginated: page_num (1-based), page_size (the CLI defaults to 25 and caps at 100), expand[]=access_policy|touch_pass. User: id, first_name, last_name, full_name, user_email, employee_number, status (ACTIVE|PENDING|DEACTIVATED), onboard_time, nfc_cards[], pin_code, license_plates[], access_policy_ids[], access_policies[] (when expanded). Answers pagination{page_num, page_size, total}." },
+        { "method": "GET", "path": "/users/search", "description": "Search users by keyword (name, email, employee number): keyword, status, only_admin, page_num, page_size. Returns user summaries." },
+        { "method": "POST", "path": "/users", "description": "WRITE: create a user. Body {first_name, last_name, user_email?, employee_number?, onboard_time? (unix s)}. Returns {id, first_name, last_name, user_email}. CLI requires --allow-write." },
+        { "method": "GET", "path": "/users/{id}", "description": "One user with credentials and (expand[]=access_policy) assigned policies." },
+        { "method": "PUT", "path": "/users/{id}", "description": "WRITE: update a user's fields — first_name, last_name, user_email, employee_number, onboard_time, status (ACTIVE|DEACTIVATED). Only the fields given are sent. CLI requires --allow-write." },
+        { "method": "GET", "path": "/users/{id}/access_policies", "description": "Access policies assigned to a user: [{id, name, resources[], schedule_id}]. Query only_user_policies=true excludes policies inherited from groups." },
+        { "method": "PUT", "path": "/users/{id}/access_policies", "description": "WRITE: REPLACE the user's directly assigned access policies — body {access_policy_ids: [...]}. Policies not listed are removed. CLI requires --allow-write." },
+        { "method": "PUT", "path": "/users/{id}/pin_codes", "description": "WRITE: assign a PIN code to a user — body {pin_code}. Use POST /credentials/pin_codes to generate one first. CLI requires --allow-write." },
+        { "method": "GET", "path": "/user_groups", "description": "All user groups: id, name, full_name, up_id (parent), up_ids, description. Not paginated." },
+        { "method": "GET", "path": "/user_groups/{id}/users", "description": "Direct members of a user group (user summaries); /users/all includes members of sub-groups." },
+        { "method": "POST", "path": "/user_groups/{id}/users", "description": "WRITE: add users to a user group — body is a JSON array of user ids. The CLI uses it for create-user --group. CLI requires --allow-write." },
+        { "method": "GET", "path": "/visitors", "description": "Visitors, paginated: page_num, page_size, status (numeric), keyword, expand[]. Visitor: id, first_name, last_name, status (UPCOMING|VISITING|VISITED|CANCELLED|NO_VISIT|ACTIVE), inviter_name, email, mobile_phone, visitor_company, visit_reason, start_time/end_time (unix s), nfc_cards[], pin_code, resources[], schedule." },
+        { "method": "POST", "path": "/visitors", "description": "WRITE: create a visitor. Body {first_name, last_name, start_time, end_time (unix s), visit_reason (Interview|Business|Cooperation|Others), remarks?, mobile_phone?, email?, visitor_company?, resources?: [{id, type: door|door_group}]}. CLI requires --allow-write." },
+        { "method": "GET", "path": "/visitors/{id}", "description": "One visitor with credentials, resources (doors/door groups) and schedule." },
+        { "method": "GET", "path": "/access_policies", "description": "All access policies: id, name, resources[{id, type door|door_group, name}], schedule_id. Optional keyword, page_num, page_size (the CLI reads it as a single list)." },
+        { "method": "GET", "path": "/access_policies/{id}", "description": "One access policy by id." },
+        { "method": "GET", "path": "/access_policies/schedules", "description": "All schedules: id, name, is_default, type, weekly{monday..sunday: [{start_time, end_time}]}, holiday_schedule[], holiday_group_id. Not paginated." },
+        { "method": "GET", "path": "/access_policies/holiday_groups", "description": "All holiday groups: id, name, is_default, description, holidays[{id, name, repeat, start_time, end_time}]. Not paginated." },
+        { "method": "GET", "path": "/credentials/nfc_cards/tokens", "description": "NFC cards, paginated (page_num, page_size): token, display_id, status (assigned|pending|disable|deleted|loss), alias, card_type, user_id, user_type (USER|VISITOR), user{id, first_name, last_name, name}." },
+        { "method": "GET", "path": "/credentials/touch_passes", "description": "Touch Passes (Apple/Google Wallet credentials), paginated (page_num, page_size, status): id, card_id, card_name, status (ACTIVE|PENDING|SUSPENDED|INACTIVE|EXPIRED), user_id, user_name, user_email, user_status, activated_at, expired_at, last_activity, bundles[]." },
+        { "method": "POST", "path": "/credentials/pin_codes", "description": "WRITE: generate a fresh random PIN code (data is the PIN string). Creates nothing on the console until assigned with PUT /users/{id}/pin_codes. CLI requires --allow-write." },
+        { "method": "GET", "path": "/webhooks/endpoints", "description": "Registered webhook endpoints: id, name, endpoint (URL), events[], headers, secret. Not paginated. Read-only in this skill (webhook CRUD is a follow-up)." },
+        { "method": "POST", "path": "/system/logs", "description": "READ-ONLY POST: access events (system logs) — the JSON body is the query, nothing is changed. Query page_num, page_size; JSON body {topic: all|critical|door_openings|updates|device_events|admin_activity|visitor, since?, until? (unix seconds), actor_id?}. Returns data.hits[] with @timestamp, _id, _source.event{type, result GRANTED|BLOCKED, display_message, reason}, _source.actor{id, display_name, type}, _source.target[{id, display_name, type}], _source.authentication{credential_provider NFC|PIN|FACE|TOUCH_PASS|MOBILE|REMOTE|…}; plus top-level pagination/total. The CLI's `logs` command; no --allow-write needed." }
+      ]
+    }
+  ],
+  "requiredConnections": [
+    {
+      "requirementSlug": "api-key",
+      "displayName": "UniFi Access API token",
+      "description": "The public HTTPS hostname fronting the console's Access developer API (port 12445 — Cloudflare Tunnel recommended) plus an API token created in the UniFi Access app → Settings → General → Advanced → API Token (scopes chosen at creation; shown once). Injected by mbx-proxy as `Authorization: Bearer <token>` on outbound HTTPS to https://<consoleHost>/api/v1/developer/; the agent never sees the raw value. One token covers the whole console.",
+      "connectionAuthenticationType": "api_key",
+      "providerKey": "unifiaccess",
+      "fieldShape": {
+        "fields": [
+          {
+            "name": "consoleHost",
+            "label": "Console hostname",
+            "required": true,
+            "sensitive": false
+          },
+          {
+            "name": "apiToken",
+            "label": "API token",
+            "required": true,
+            "sensitive": true,
+            "secretName": "unifiaccess-api-token"
+          }
+        ]
+      },
+      "required": true
+    }
+  ]
+}

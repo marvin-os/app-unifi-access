@@ -1,0 +1,80 @@
+{
+  "schemaVersion": 1,
+  "handEdited": true,
+  "providerKey": "unifiaccess",
+  "displayName": "UniFi Access",
+  "docsUrl": "https://help.ui.com/hc/en-us/articles/23115719528599-UniFi-Access-API",
+  "methods": [
+    {
+      "id": "api-key",
+      "authType": "api_key",
+      "audience": "admin",
+      "label": "UniFi Access API token (console reachable on a public HTTPS hostname)",
+      "prerequisites": [
+        {
+          "id": "public-https-hostname",
+          "audience": "admin",
+          "tier": "organization",
+          "summary": "The UniFi Access developer API runs on the console itself (https://<console-lan-ip>:12445, self-signed certificate, LAN only). MarvinOS can only reach a public https:// hostname on port 443 with a valid certificate, so the console's API must be fronted by one — recommended: a Cloudflare Tunnel (no inbound firewall holes); alternative: direct exposure with a real certificate. UniFi's cloud Site Manager API (api.ui.com) does not expose Access doors, users or logs, so there is no cloud-only path.",
+          "where": "cloudflared on the UDM or any always-on LAN machine → public hostname e.g. access.<your-domain> → service https://<console-lan-ip>:12445",
+          "steps": [
+            "Recommended — Cloudflare Tunnel: in Cloudflare Zero Trust → Networks → Tunnels create a tunnel, install cloudflared on the UDM/UNVR itself or on any always-on machine on the console's LAN, then add a Public Hostname (e.g. access.<your-domain>) whose service is https://<console-lan-ip>:12445 with TLS → \"No TLS Verify\" enabled (the console uses a self-signed certificate). No inbound ports are opened; the API token remains the only authentication",
+            "Alternative — direct exposure: create a DNS A record (e.g. access.<your-domain>) pointing at the site's WAN IP, forward TCP 443 → <console-lan-ip>:12445 on the gateway, upload a publicly trusted certificate for that hostname to the Access API server (POST /api/v1/developer/api_server/certificates), and restrict the firewall rule to the MarvinOS egress IPs. This exposes the API to the internet guarded only by the bearer token — prefer the tunnel",
+            "Check from outside the LAN: https://<hostname>/api/v1/developer/doors must answer with a JSON body — {\"code\":\"CODE_AUTH_...\" ...} or 401 without a token is fine (the hostname and certificate work); a browser certificate warning, a timeout or a connection refused means the tunnel/forwarding or certificate is not right yet",
+            "Note the hostname only (no https://, no port, no path) — that is the \"Console hostname\" field below"
+          ],
+          "fields": []
+        }
+      ],
+      "steps": [
+        "Make sure the console's Access API is reachable on a public https:// hostname (see the prerequisite above — a Cloudflare Tunnel is the recommended way; your network admin owns this step)",
+        "Open the UniFi Access app on the console (https://<console>/ → Access, or unifi.ui.com → the site → Access) signed in as an owner/admin",
+        "Go to Settings → General → scroll to Advanced → API Token → Create (older versions: Settings → System → Advanced → API Token)",
+        "Name the token MarvinOS and tick the permission scopes Marvin should have: at least Users (view), Visitors (view), Devices / Locations / Doors (view), Access Policies (view), Credentials (view) and System Logs (view) for reads and the warehouse sync; add the corresponding edit scopes — and Door unlock / lock-rule / emergency — only if you want Marvin to be able to perform those writes on explicit request",
+        "Copy the generated token — it is shown only once. If you lose it, delete the token and create a new one",
+        "Open the UniFi Access App page in MarvinOS and click Connect",
+        "Enter the Console hostname (e.g. access.example.com — hostname only) and the API token, then Save — MarvinOS vaults the token and Marvin uses it through the proxy without ever seeing it. Press Test: it calls GET https://<hostname>/api/v1/developer/doors with the token"
+      ],
+      "fields": [
+        {
+          "name": "consoleHost",
+          "label": "Console hostname",
+          "sensitive": false,
+          "required": true,
+          "where": "The public HTTPS hostname that fronts the console's Access API (port 12445) — the Cloudflare Tunnel public hostname or the DNS name you exposed, e.g. access.example.com. The API is served at https://<hostname>/api/v1/developer/.",
+          "format": "^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$",
+          "helper": "Hostname only — no https://, no :12445 (or any port) and no path; MarvinOS only reaches port 443 with a valid certificate. A LAN IP such as 192.168.1.1 or a unifi.ui.com address will not work: the console must be fronted by a public hostname (Cloudflare Tunnel recommended).",
+          "placeholder": "access.example.com"
+        },
+        {
+          "name": "apiToken",
+          "label": "API token",
+          "sensitive": true,
+          "required": true,
+          "where": "UniFi Access app → Settings → General → Advanced → API Token → Create: name it MarvinOS, tick the permission scopes, copy the token (shown once).",
+          "format": "^\\s*\\S{16,512}\\s*$",
+          "helper": "Sent as Authorization: Bearer <token> on every call to https://<hostname>/api/v1/developer/. Everything Marvin can read or change is limited by the scopes you ticked when creating the token. Revoke it any time from the same screen.",
+          "placeholder": "paste the token from Settings → General → Advanced → API Token"
+        }
+      ],
+      "reconnect": "api_key",
+      "test": {
+        "method": "GET",
+        "path": "/api/v1/developer/doors",
+        "baseUrl": "https://{consoleHost}",
+        "expect": {
+          "status": 200,
+          "note": "GET /api/v1/developer/doors with Authorization: Bearer <token> returns {code:\"SUCCESS\", data:[doors…]}. A TLS error, timeout or connection refused = the hostname is not fronting the console's :12445 API with a valid certificate (tunnel / forwarding / certificate not in place — see the prerequisite); 401 or a 200 body whose code is CODE_AUTH_* / not SUCCESS = token wrong, revoked or lacking the Devices/Doors view scope; 404 = the hostname points at something that is not the Access API (wrong origin service / port)."
+        }
+      }
+    }
+  ],
+  "sharing": {
+    "default": "organization",
+    "allowed": [
+      "organization",
+      "user"
+    ]
+  },
+  "agentGuidance": "Connecting UniFi Access means saving two fields on the UniFi Access App page in MarvinOS (or through a vault link Marvin sends): the public hostname that fronts the console's Access API, and an API token created in the UniFi Access app → Settings → General → Advanced → API Token (shown once; scopes chosen at creation). Never ask the user to paste the token into chat. The console API only runs on the LAN (https://<console>:12445, self-signed), so the hostname must be a Cloudflare Tunnel public hostname (recommended) or a directly exposed DNS name with a real certificate — if the connection Test fails with a TLS, timeout or connection error, explain that prerequisite and point the user's network admin at the README's reachability section rather than retrying. There is no pure-cloud path: UniFi Site Manager (api.ui.com) does not expose Access doors/users/logs. Writes (unlock, lock rules, lockdown/evacuation, creating users/visitors, assigning policies or PINs) are gated behind --allow-write (and --confirm for physical-world actions) and must be explicitly requested by the user. One console is normally shared with the whole organization, so check whether it is already connected before asking for a new token."
+}

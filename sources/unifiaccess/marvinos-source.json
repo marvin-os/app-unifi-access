@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "source": "unifiaccess",
+  "connectionProviderKey": "unifiaccess",
+  "baseUrl": "https://{fields.consoleHost}/api/v1/developer",
+  "auth": {
+    "scheme": "bearer",
+    "token": "fields.apiToken"
+  },
+  "defaults": {
+    "pagination": {
+      "style": "page",
+      "pageParam": "page_num",
+      "sizeParam": "page_size",
+      "size": 100
+    },
+    "recordsAt": "/data"
+  },
+  "limits": {
+    "maxInFlight": 2,
+    "requestsPerSecond": 5
+  },
+  "resources": [
+    {
+      "name": "users",
+      "path": "/users",
+      "primaryKey": "id"
+    },
+    {
+      "name": "visitors",
+      "path": "/visitors",
+      "primaryKey": "id"
+    },
+    {
+      "name": "nfc_cards",
+      "path": "/credentials/nfc_cards/tokens",
+      "primaryKey": "token"
+    },
+    {
+      "name": "touch_passes",
+      "path": "/credentials/touch_passes",
+      "primaryKey": "id"
+    },
+    {
+      "name": "doors",
+      "path": "/doors",
+      "primaryKey": "id",
+      "pagination": {
+        "style": "link"
+      }
+    },
+    {
+      "name": "door_groups",
+      "path": "/door_groups",
+      "primaryKey": "id",
+      "pagination": {
+        "style": "link"
+      }
+    },
+    {
+      "name": "access_policies",
+      "path": "/access_policies",
+      "primaryKey": "id",
+      "pagination": {
+        "style": "link"
+      }
+    },
+    {
+      "name": "access_policy_schedules",
+      "path": "/access_policies/schedules",
+      "primaryKey": "id",
+      "pagination": {
+        "style": "link"
+      }
+    },
+    {
+      "name": "holiday_groups",
+      "path": "/access_policies/holiday_groups",
+      "primaryKey": "id",
+      "pagination": {
+        "style": "link"
+      }
+    },
+    {
+      "name": "user_groups",
+      "path": "/user_groups",
+      "primaryKey": "id",
+      "pagination": {
+        "style": "link"
+      }
+    },
+    {
+      "name": "webhook_endpoints",
+      "path": "/webhooks/endpoints",
+      "primaryKey": "id",
+      "pagination": {
+        "style": "link"
+      }
+    }
+  ]
+}

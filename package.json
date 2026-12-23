@@ -1,0 +1,18 @@
+{
+  "name": "@marvin-os/app-unifi-access",
+  "version": "0.1.0",
+  "private": true,
+  "description": "MarvinOS app bundle for UniFi Access (skill + connection recipe + declared warehouse data source).",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/marvin-os/app-unifi-access"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "validate": "node scripts/validate.js",
+    "test": "node --test"
+  }
+}

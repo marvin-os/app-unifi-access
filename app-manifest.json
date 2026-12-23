@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 2,
+  "slug": "unifiaccess",
+  "name": "UniFi Access",
+  "description": "Connect a UniFi Access console (UDM Pro / UNVR / Cloud Key / EFG): list doors, readers and hubs, see who came through which door (access events), manage users, visitors, access policies and credentials from Marvin, unlock doors or set lock rules on explicit request, and sync users, visitors, doors, policies and credentials into the warehouse.",
+  "version": "0.1.0",
+  "category": "INTEGRATION",
+  "kind": "integration",
+  "logoUrl": "https://www.google.com/s2/favicons?domain=ui.com&sz=64",
+  "isPublished": true,
+  "isActive": true,
+  "allowedAuthModes": [
+    "shared",
+    "per_user"
+  ],
+  "defaultAuthMode": "shared",
+  "ownerOrg": {
+    "slug": "unifiaccess",
+    "name": "UniFi Access",
+    "description": "UniFi Access (Ubiquiti) — seeded provider organization for the UniFi Access App bundle.",
+    "logoUrl": "https://www.google.com/s2/favicons?domain=ui.com&sz=64",
+    "isPublic": true,
+    "isActive": true
+  },
+  "skills": [
+    {
+      "name": "unifi-access",
+      "enabledByDefault": false,
+      "tags": [
+        "integration",
+        "access-control",
+        "doors",
+        "security",
+        "unifi",
+        "ubiquiti"
+      ]
+    }
+  ],
+  "authenticationMethods": [
+    {
+      "type": "API_KEY",
+      "secretName": "unifiaccess-api-token",
+      "description": "UniFi Access developer API token. Create in the UniFi Access app → Settings → General → Advanced → API Token → Create (pick the permission scopes; shown once). Sent as Authorization: Bearer <token> to https://<consoleHost>/api/v1/developer/."
+    }
+  ],
+  "dataSources": [
+    {
+      "source": "unifiaccess",
+      "connectionProviderKey": "unifiaccess",
+      "engine": "declared"
+    }
+  ]
+}
